@@ -30,6 +30,7 @@ export interface Room {
   price: number;
   status: RoomStatus;
   readings: ElectricityReading[];
+  notes?: string;
 }
 
 export interface Tenant {
@@ -57,6 +58,7 @@ export interface Contract {
   deposit: number;
   occupants: number;
   startDate: string;
+  durationMonths: number;
   endDate?: string;
   status: ContractStatus;
 }

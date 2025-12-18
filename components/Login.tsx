@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { BaseID } from '../types';
-import { BASE_PASSWORDS } from '../constants';
+import { BASE_PASSWORDS, BASE_NAMES } from '../constants';
 import { Lock, ChevronRight, Info } from 'lucide-react';
 
 interface LoginProps {
@@ -36,22 +36,25 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
         <div className="bg-white p-8 rounded-[32px] shadow-xl shadow-slate-200/60 border border-slate-100">
           <form onSubmit={handleLogin} className="space-y-6">
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-4">Chọn cơ sở vận hành</label>
-              <div className="grid grid-cols-3 gap-3">
+              <label className="block text-sm font-bold text-slate-700 mb-4 text-center">Chọn cơ sở vận hành</label>
+              <div className="grid grid-cols-1 gap-3">
                 {(['A', 'B', 'C'] as BaseID[]).map(base => (
                   <button
                     key={base}
                     type="button"
                     onClick={() => { setSelectedBase(base); setError(''); }}
                     className={`
-                      py-3 rounded-2xl font-bold transition-all duration-200 border-2
+                      px-4 py-4 rounded-2xl font-bold transition-all duration-200 border-2 text-left flex items-center justify-between
                       ${selectedBase === base 
-                        ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-500/25 scale-105' 
-                        : 'bg-slate-50 border-slate-100 text-slate-500 hover:bg-slate-100'
+                        ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-500/25' 
+                        : 'bg-slate-50 border-slate-100 text-slate-500 hover:bg-slate-100 hover:border-slate-200'
                       }
                     `}
                   >
-                    CS {base}
+                    <span className="truncate">{BASE_NAMES[base]}</span>
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${selectedBase === base ? 'border-white' : 'border-slate-300'}`}>
+                        {selectedBase === base && <div className="w-2.5 h-2.5 bg-white rounded-full" />}
+                    </div>
                   </button>
                 ))}
               </div>
@@ -84,7 +87,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
           <div className="mt-6 p-4 bg-blue-50/50 rounded-2xl border border-blue-100/50">
             <div className="flex items-center space-x-2 text-blue-600 mb-2">
               <Info size={14} />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Thông tin truy cập</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider">Mật khẩu gợi ý</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {Object.entries(BASE_PASSWORDS).map(([base, pw]) => (

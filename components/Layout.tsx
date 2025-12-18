@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import { BaseID } from '../types';
+import { BASE_NAMES } from '../constants';
 
 interface SidebarItemProps {
   icon: React.ElementType;
@@ -77,13 +78,15 @@ const Layout: React.FC<LayoutProps> = ({ currentBase, activeTab, setActiveTab, o
             <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center font-bold text-xl shadow-lg shadow-blue-500/20">
               H
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="font-bold text-xl leading-tight">HuApp PMS</h1>
-              <p className="text-xs text-slate-500 font-medium">Cơ sở {currentBase}</p>
+              <p className="text-[10px] text-slate-500 font-bold uppercase truncate tracking-wider">
+                {BASE_NAMES[currentBase]}
+              </p>
             </div>
           </div>
 
-          <nav className="flex-1 space-y-2">
+          <nav className="flex-1 space-y-2 overflow-y-auto custom-scrollbar">
             {menuItems.map(item => (
               <SidebarItem
                 key={item.id}
@@ -111,20 +114,20 @@ const Layout: React.FC<LayoutProps> = ({ currentBase, activeTab, setActiveTab, o
       {/* Main Content */}
       <main className="flex-1 flex flex-col w-full min-w-0">
         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 md:px-8 sticky top-0 z-30">
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-4 min-w-0">
             <button 
               onClick={() => setIsSidebarOpen(true)}
               className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg md:hidden"
             >
               <Menu size={24} />
             </button>
-            <h2 className="text-xl font-bold text-slate-800">
+            <h2 className="text-xl font-bold text-slate-800 truncate">
               {menuItems.find(i => i.id === activeTab)?.label}
             </h2>
           </div>
-          <div className="flex items-center space-x-4">
-             <div className="bg-slate-100 px-3 py-1 rounded-full text-xs font-semibold text-slate-600 border border-slate-200">
-                CS {currentBase}
+          <div className="flex items-center space-x-4 flex-shrink-0">
+             <div className="bg-blue-50 px-3 py-1 rounded-full text-[10px] font-black text-blue-600 border border-blue-100 hidden sm:block">
+                {BASE_NAMES[currentBase].toUpperCase()}
              </div>
           </div>
         </header>

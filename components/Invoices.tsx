@@ -2,7 +2,8 @@
 import React, { useState } from 'react';
 import { BaseID, Invoice, InvoiceStatus, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
-import { Receipt, Search, Zap, Check, CreditCard, Copy, Trash2 } from 'lucide-react';
+import { BASE_NAMES } from '../constants';
+import { Receipt, Search, Zap, Check, CreditCard, Copy, Trash2, X } from 'lucide-react';
 import IconButton from './IconButton';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -15,7 +16,10 @@ const Invoices: React.FC<InvoicesProps> = ({ baseId, storage }) => {
   const { data, setInvoices } = storage;
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [searchTerm, setSearchTerm] = useState('');
+  
+  // Modals state
   const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; invoiceId: string } | null>(null);
+  const [paymentModal, setPaymentModal] = useState<{ isOpen: boolean; invoiceId: string; balance: number; roomCode: string } | null>(null);
 
   const baseInvoices = data.invoices.filter(i => i.baseId === baseId && i.month === selectedMonth);
   const filteredInvoices = baseInvoices.filter(i => {
@@ -79,15 +83,28 @@ const Invoices: React.FC<InvoicesProps> = ({ baseId, storage }) => {
     }
   };
 
-  const updatePayment = (id: string, amount: number) => {
+  const handlePaymentSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!paymentModal) return;
+
+    const formData = new FormData(e.currentTarget);
+    const amount = Number(formData.get('amount'));
+
+    if (isNaN(amount) || amount <= 0) {
+      alert('Vui lòng nhập số tiền hợp lệ');
+      return;
+    }
+
     setInvoices(prev => prev.map(i => {
-      if (i.id === id) {
+      if (i.id === paymentModal.invoiceId) {
         const totalPaid = i.amountPaid + amount;
         const status = totalPaid >= i.total ? InvoiceStatus.PAID : (totalPaid > 0 ? InvoiceStatus.PARTIAL : InvoiceStatus.PENDING);
         return { ...i, amountPaid: totalPaid, status };
       }
       return i;
     }));
+
+    setPaymentModal(null);
   };
 
   const copyZaloRemind = (invoiceId: string) => {
@@ -98,28 +115,32 @@ const Invoices: React.FC<InvoicesProps> = ({ baseId, storage }) => {
     const tenant = data.tenants.find(t => t.id === contract?.tenantId);
     const settings = data.settings[baseId];
     const reading = room?.readings.find(r => r.month === selectedMonth);
+    const propertyName = BASE_NAMES[baseId];
 
-    const message = `[THÔNG BÁO TIỀN PHÒNG]
-Phòng: ${room?.code} | Khách: ${tenant?.name}
-Kỳ hóa đơn: ${inv.month}
+    const message = `[THÔNG BÁO THANH TOÁN TIỀN PHÒNG & DỊCH VỤ]
+Kính gửi Quý khách: ${tenant?.name} - Phòng ${room?.code}
+Hệ thống quản lý ${propertyName} xin gửi thông tin hóa đơn tháng ${inv.month}:
 
-- Tiền phòng: ${inv.roomPrice.toLocaleString()}đ
-- Tiền điện: ${inv.electricityPrice.toLocaleString()}đ (${reading?.start} -> ${reading?.end}: ${reading ? reading.end - reading.start : 0} kWh)
-- Tiền nước: ${inv.waterPrice.toLocaleString()}đ
-- Phí dịch vụ: ${inv.servicePrice.toLocaleString()}đ
--------------------
+1. Tiền thuê phòng: ${inv.roomPrice.toLocaleString()}đ
+2. Tiền điện: ${inv.electricityPrice.toLocaleString()}đ (${reading?.start} -> ${reading?.end}: ${reading ? reading.end - reading.start : 0} kWh)
+3. Tiền nước: ${inv.waterPrice.toLocaleString()}đ
+4. Phí dịch vụ & khác: ${inv.servicePrice.toLocaleString()}đ
+-------------------------------------------
 TỔNG CỘNG: ${inv.total.toLocaleString()}đ
-Khách đã trả: ${inv.amountPaid.toLocaleString()}đ
-CÒN LẠI: ${(inv.total - inv.amountPaid).toLocaleString()}đ
+Đã thanh toán: ${inv.amountPaid.toLocaleString()}đ
+SỐ TIỀN CÒN LẠI: ${(inv.total - inv.amountPaid).toLocaleString()}đ
 
-NỘI DUNG CK: P${room?.code} thanh toán
-STK: ${settings.bankAccount}
-NH: ${settings.bankName}
-CTK: ${settings.bankOwner}
-Trân trọng cảm ơn!`;
+THÔNG TIN CHUYỂN KHOẢN:
+- Ngân hàng: ${settings.bankName}
+- Số tài khoản: ${settings.bankAccount}
+- Chủ tài khoản: ${settings.bankOwner}
+- Nội dung: P${room?.code} thanh toan thang ${inv.month}
+
+Quý khách vui lòng thanh toán đúng hạn để hệ thống cập nhật. 
+Trân trọng cảm ơn Quý khách!`;
 
     navigator.clipboard.writeText(message);
-    alert('Đã copy mẫu tin nhắn Zalo!');
+    alert('Đã copy mẫu tin nhắn Zalo chuyên nghiệp!');
   };
 
   return (
@@ -135,7 +156,7 @@ Trân trọng cảm ơn!`;
           <button 
             type="button"
             onClick={generateBatchInvoices}
-            className="bg-slate-900 text-white px-6 py-3 rounded-2xl hover:bg-slate-800 shadow-lg shadow-slate-500/10 font-bold flex items-center space-x-2"
+            className="bg-slate-900 text-white px-6 py-3 rounded-2xl hover:bg-slate-800 shadow-lg shadow-slate-500/10 font-bold flex items-center space-x-2 transition-all"
           >
             <Zap size={18} />
             <span>Quét tạo hóa đơn</span>
@@ -149,14 +170,14 @@ Trân trọng cảm ơn!`;
             placeholder="Tìm theo phòng, khách..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-2xl w-full md:w-64 focus:border-blue-500 outline-none transition-all shadow-sm"
+            className="pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-2xl w-full md:w-64 focus:border-blue-500 outline-none transition-all shadow-sm font-medium"
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {filteredInvoices.length === 0 ? (
-          <div className="lg:col-span-2 py-20 text-center text-slate-400 italic bg-white rounded-[32px] border border-slate-100">
+          <div className="lg:col-span-2 py-20 text-center text-slate-400 italic bg-white rounded-[32px] border border-slate-100 shadow-sm">
             Chưa có hóa đơn nào cho tháng này
           </div>
         ) : filteredInvoices.map(inv => {
@@ -166,15 +187,15 @@ Trân trọng cảm ơn!`;
           const balance = inv.total - inv.amountPaid;
 
           return (
-            <div key={inv.id} className="bg-white rounded-[32px] border border-slate-100 shadow-sm p-6 space-y-4 hover:border-blue-200 transition-all">
+            <div key={inv.id} className="bg-white rounded-[32px] border border-slate-100 shadow-sm p-6 space-y-4 hover:border-blue-200 transition-all group">
               <div className="flex items-start justify-between">
                 <div className="flex items-center space-x-3">
-                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-900 font-black text-lg">
+                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-900 font-black text-lg group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors">
                     {room?.code}
                   </div>
                   <div>
                     <h4 className="font-bold text-slate-800">{tenant?.name}</h4>
-                    <p className="text-xs text-slate-400">Hóa đơn {inv.month}</p>
+                    <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">Kỳ tháng {inv.month}</p>
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
@@ -182,7 +203,7 @@ Trân trọng cảm ơn!`;
                     inv.status === InvoiceStatus.PAID ? 'bg-emerald-50 text-emerald-600' :
                     inv.status === InvoiceStatus.PARTIAL ? 'bg-orange-50 text-orange-600' : 'bg-red-50 text-red-600'
                   }`}>
-                    {inv.status === InvoiceStatus.PAID ? 'Đã thu đủ' : inv.status === InvoiceStatus.PARTIAL ? 'Mới trả một phần' : 'Chưa thu'}
+                    {inv.status === InvoiceStatus.PAID ? 'Đã thu đủ' : inv.status === InvoiceStatus.PARTIAL ? 'Trả một phần' : 'Chưa thu'}
                   </div>
                   <IconButton 
                     icon={Trash2}
@@ -193,13 +214,13 @@ Trân trọng cảm ơn!`;
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl">
+              <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Tổng tiền</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Cần thanh toán</p>
                   <p className="text-lg font-black text-slate-900">{inv.total.toLocaleString()}đ</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Còn nợ</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Số tiền nợ</p>
                   <p className={`text-lg font-black ${balance > 0 ? 'text-red-500' : 'text-emerald-500'}`}>{balance.toLocaleString()}đ</p>
                 </div>
               </div>
@@ -207,25 +228,27 @@ Trân trọng cảm ơn!`;
               <div className="flex items-center space-x-2">
                 <button 
                   type="button"
-                  onClick={() => {
-                    const amount = Number(prompt(`Nhập số tiền khách trả (Còn nợ: ${balance.toLocaleString()}đ):`, balance.toString()));
-                    if (!isNaN(amount) && amount > 0) updatePayment(inv.id, amount);
-                  }}
-                  className="flex-1 bg-slate-900 text-white py-3 rounded-xl text-xs font-bold hover:bg-slate-800 transition-all flex items-center justify-center space-x-2"
+                  disabled={inv.status === InvoiceStatus.PAID}
+                  onClick={() => setPaymentModal({ isOpen: true, invoiceId: inv.id, balance, roomCode: room?.code || '??' })}
+                  className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center space-x-2 ${
+                    inv.status === InvoiceStatus.PAID 
+                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' 
+                      : 'bg-slate-900 text-white hover:bg-slate-800 shadow-lg shadow-slate-900/10'
+                  }`}
                 >
                   <CreditCard size={14} />
-                  <span>Thu tiền</span>
+                  <span>{inv.status === InvoiceStatus.PAID ? 'Xong' : 'Thu tiền'}</span>
                 </button>
                 <button 
                   type="button"
                   onClick={() => copyZaloRemind(inv.id)}
-                  className="bg-blue-50 text-blue-600 p-3 rounded-xl hover:bg-blue-100 transition-all"
-                  title="Copy tin nhắn Zalo"
+                  className="bg-blue-50 text-blue-600 p-3 rounded-xl hover:bg-blue-600 hover:text-white transition-all border border-blue-100"
+                  title="Copy tin nhắn Zalo chuyên nghiệp"
                 >
                   <Copy size={18} />
                 </button>
                 {inv.status === InvoiceStatus.PAID && (
-                  <div className="bg-emerald-50 text-emerald-600 p-3 rounded-xl">
+                  <div className="bg-emerald-50 text-emerald-600 p-3 rounded-xl border border-emerald-100">
                     <Check size={18} />
                   </div>
                 )}
@@ -235,13 +258,52 @@ Trân trọng cảm ơn!`;
         })}
       </div>
 
+      {/* Modals */}
       <ConfirmDialog 
         isOpen={!!confirmDelete?.isOpen}
-        title="Xóa hóa đơn"
-        message="Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa hóa đơn này?"
+        title="Xác nhận xóa hóa đơn"
+        message="Hành động này sẽ xóa vĩnh viễn hóa đơn khỏi hệ thống. Bạn chắc chắn?"
         onConfirm={executeDeleteInvoice}
         onCancel={() => setConfirmDelete(null)}
       />
+
+      {paymentModal && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-[32px] p-8 animate-in zoom-in-95 duration-200 shadow-2xl">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-xl font-bold text-slate-900">Thu tiền P.{paymentModal.roomCode}</h3>
+              <button onClick={() => setPaymentModal(null)} className="p-2 hover:bg-slate-50 rounded-full text-slate-400">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <form onSubmit={handlePaymentSubmit} className="space-y-4">
+              <div className="bg-slate-50 p-4 rounded-2xl mb-4 border border-slate-100">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Dư nợ hiện tại</p>
+                <p className="text-2xl font-black text-slate-900">{paymentModal.balance.toLocaleString()}đ</p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500">Số tiền khách nộp (VNĐ)</label>
+                <input 
+                  name="amount" 
+                  type="number" 
+                  required 
+                  autoFocus
+                  defaultValue={paymentModal.balance}
+                  max={paymentModal.balance}
+                  className="w-full px-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white focus:border-blue-500 font-bold text-lg transition-all" 
+                />
+              </div>
+
+              <div className="flex space-x-3 pt-6">
+                <button type="button" onClick={() => setPaymentModal(null)} className="flex-1 py-4 text-slate-500 font-bold hover:bg-slate-50 rounded-2xl transition-all">Hủy</button>
+                <button type="submit" className="flex-1 py-4 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 shadow-xl shadow-slate-900/20 transition-all uppercase text-xs tracking-widest">Ghi nhận thu</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

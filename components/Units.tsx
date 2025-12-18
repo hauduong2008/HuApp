@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { BaseID, Room, RoomStatus, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
-import { Plus, Search, Zap, Trash2 } from 'lucide-react';
+import { Plus, Search, Zap, Trash2, StickyNote, Pencil } from 'lucide-react';
 import IconButton from './IconButton';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -16,9 +16,9 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
   const [filter, setFilter] = useState<RoomStatus | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [showReadingModal, setShowReadingModal] = useState<string | null>(null);
   
-  // Dialog state
   const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; roomId: string; hasContract: boolean } | null>(null);
 
   const baseRooms = data.rooms.filter(r => r.baseId === baseId);
@@ -31,8 +31,6 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
   const executeDeleteRoom = () => {
     if (!confirmDelete) return;
     const { roomId, hasContract } = confirmDelete;
-    
-    console.log("[DELETE_EXEC] Triggering storage removal", { roomId });
     
     if (hasContract) {
       setContracts(prev => prev.map(c => 
@@ -60,20 +58,34 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
     });
   };
 
-  const addRoom = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleEditClick = (room: Room) => {
+    setEditingRoom(room);
+  };
+
+  const saveRoom = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    const newRoom: Room = {
-      id: `r-${Date.now()}`,
-      baseId,
+    const roomData = {
       code: formData.get('code') as string,
       floor: Number(formData.get('floor')),
       price: Number(formData.get('price')),
-      status: RoomStatus.VACANT,
-      readings: []
+      notes: formData.get('notes') as string,
     };
-    setRooms(prev => [...prev, newRoom]);
-    setShowAddModal(false);
+
+    if (editingRoom) {
+      setRooms(prev => prev.map(r => r.id === editingRoom.id ? { ...r, ...roomData } : r));
+      setEditingRoom(null);
+    } else {
+      const newRoom: Room = {
+        id: `r-${Date.now()}`,
+        baseId,
+        ...roomData,
+        status: RoomStatus.VACANT,
+        readings: []
+      };
+      setRooms(prev => [...prev, newRoom]);
+      setShowAddModal(false);
+    }
   };
 
   const addReading = (e: React.FormEvent<HTMLFormElement>) => {
@@ -134,17 +146,34 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {filteredRooms.map(room => (
-          <div key={room.id} className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 space-y-4 hover:border-blue-200 transition-all group relative">
+          <div key={room.id} className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 space-y-4 hover:border-blue-200 transition-all group relative flex flex-col">
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Tầng {room.floor}</span>
                 <h3 className="text-2xl font-black text-slate-900 leading-none mt-1">P.{room.code}</h3>
               </div>
-              <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                room.status === RoomStatus.VACANT ? 'bg-emerald-50 text-emerald-600' :
-                room.status === RoomStatus.OCCUPIED ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'
-              }`}>
-                {room.status === RoomStatus.VACANT ? 'Trống' : room.status === RoomStatus.OCCUPIED ? 'Đang ở' : 'Bảo trì'}
+              <div className="flex flex-col items-end space-y-2">
+                <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                  room.status === RoomStatus.VACANT ? 'bg-emerald-50 text-emerald-600' :
+                  room.status === RoomStatus.OCCUPIED ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'
+                }`}>
+                  {room.status === RoomStatus.VACANT ? 'Trống' : room.status === RoomStatus.OCCUPIED ? 'Đang ở' : 'Bảo trì'}
+                </div>
+                <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                   <IconButton 
+                    icon={Pencil}
+                    onClick={() => handleEditClick(room)}
+                    title="Sửa phòng"
+                    size={14}
+                  />
+                  <IconButton 
+                    icon={Trash2}
+                    onClick={(e) => handleDeleteClick(e, room.id)}
+                    title="Xóa phòng"
+                    danger
+                    size={14}
+                  />
+                </div>
               </div>
             </div>
 
@@ -153,7 +182,16 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
               <p className="text-xl font-bold text-slate-900">{room.price.toLocaleString()}đ</p>
             </div>
 
-            <div className="flex items-center space-x-2 pt-4 border-t border-slate-50">
+            {room.notes && (
+              <div className="bg-slate-50/80 p-3 rounded-xl border border-slate-100 flex items-start space-x-2">
+                <StickyNote size={14} className="text-slate-400 mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-slate-500 italic line-clamp-2 leading-relaxed">
+                  {room.notes}
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center space-x-2 pt-4 border-t border-slate-50 mt-auto">
               <button 
                 type="button"
                 onClick={() => setShowReadingModal(room.id)}
@@ -162,18 +200,11 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
                 <Zap size={14} className="pointer-events-none" />
                 <span>Chốt điện</span>
               </button>
-              <IconButton 
-                icon={Trash2}
-                onClick={(e) => handleDeleteClick(e, room.id)}
-                title="Xóa phòng"
-                danger
-              />
             </div>
           </div>
         ))}
       </div>
 
-      {/* Modals & Dialogs */}
       <ConfirmDialog 
         isOpen={!!confirmDelete?.isOpen}
         title="Xác nhận xóa phòng"
@@ -184,28 +215,34 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
         onCancel={() => setConfirmDelete(null)}
       />
 
-      {showAddModal && (
+      {(showAddModal || editingRoom) && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-[32px] p-8 animate-in zoom-in-95 duration-200 shadow-2xl">
-            <h3 className="text-2xl font-bold text-slate-900 mb-6">Thêm phòng mới</h3>
-            <form onSubmit={addRoom} className="space-y-4">
+            <h3 className="text-2xl font-bold text-slate-900 mb-6">{editingRoom ? 'Sửa thông tin phòng' : 'Thêm phòng mới'}</h3>
+            <form onSubmit={saveRoom} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500">Mã phòng</label>
-                  <input name="code" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="VD: 101" />
+                  <input name="code" required defaultValue={editingRoom?.code} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="VD: 101" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500">Tầng</label>
-                  <input name="floor" type="number" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="1" />
+                  <input name="floor" type="number" required defaultValue={editingRoom?.floor} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="1" />
                 </div>
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-500">Giá thuê (VND)</label>
-                <input name="price" type="number" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="3500000" />
+                <input name="price" type="number" required defaultValue={editingRoom?.price} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="3500000" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500">Ghi chú</label>
+                <textarea name="notes" rows={2} defaultValue={editingRoom?.notes} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 resize-none" placeholder="VD: View ban công, gần thang máy..." />
               </div>
               <div className="flex space-x-3 pt-6">
-                <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 py-4 text-slate-500 font-bold hover:bg-slate-50 rounded-2xl transition-all">Hủy</button>
-                <button type="submit" className="flex-1 py-4 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 shadow-lg shadow-blue-500/20 transition-all">Thêm phòng</button>
+                <button type="button" onClick={() => { setShowAddModal(false); setEditingRoom(null); }} className="flex-1 py-4 text-slate-500 font-bold hover:bg-slate-50 rounded-2xl transition-all">Hủy</button>
+                <button type="submit" className="flex-1 py-4 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 shadow-lg shadow-blue-500/20 transition-all">
+                  {editingRoom ? 'Lưu thay đổi' : 'Thêm phòng'}
+                </button>
               </div>
             </form>
           </div>

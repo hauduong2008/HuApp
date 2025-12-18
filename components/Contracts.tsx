@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { BaseID, RoomStatus, Contract, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
-import { Plus, Search, Calendar, LogOut, Trash2, History, FileCheck } from 'lucide-react';
+import { Plus, Search, Calendar, LogOut, Trash2, History, FileCheck, Clock } from 'lucide-react';
 import IconButton from './IconButton';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -25,7 +25,7 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
 
   const baseContracts = data.contracts.filter(c => c.baseId === baseId);
   const filteredContracts = baseContracts.filter(c => c.status === statusFilter);
-  const vacantRooms = data.rooms.filter(r => r.baseId === baseId && r.status === RoomStatus.VACANT);
+  const vacantRooms = data.rooms.filter(r => r.baseId === baseId && (r.status === RoomStatus.VACANT || r.status === RoomStatus.MAINTENANCE));
   const allTenants = data.tenants.filter(t => t.baseId === baseId);
 
   const executeConfirmAction = () => {
@@ -70,11 +70,19 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
     });
   };
 
+  const calculateEndDate = (startDateStr: string, months: number) => {
+    const date = new Date(startDateStr);
+    date.setMonth(date.getMonth() + months);
+    return date.toISOString().slice(0, 10);
+  };
+
   const createContract = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const roomId = formData.get('roomId') as string;
     const tenantId = formData.get('tenantId') as string;
+    const startDate = formData.get('startDate') as string;
+    const durationMonths = Number(formData.get('durationMonths'));
     
     const newContract: Contract = {
       id: `c-${Date.now()}`,
@@ -84,7 +92,9 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
       price: Number(formData.get('price')),
       deposit: Number(formData.get('deposit')),
       occupants: Number(formData.get('occupants')),
-      startDate: formData.get('startDate') as string,
+      startDate,
+      durationMonths,
+      endDate: calculateEndDate(startDate, durationMonths),
       status: ContractStatus.ACTIVE
     };
 
@@ -122,7 +132,7 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
         <button 
           type="button"
           onClick={() => setShowAddModal(true)}
-          className="bg-blue-600 text-white px-6 py-3 rounded-2xl hover:bg-blue-700 shadow-lg shadow-blue-500/20 font-bold flex items-center justify-center space-x-2"
+          className="bg-blue-600 text-white px-6 py-3 rounded-2xl hover:bg-blue-700 shadow-lg shadow-blue-500/20 font-bold flex items-center justify-center space-x-2 transition-all active:scale-95"
         >
           <Plus size={20} />
           <span>Ký hợp đồng mới</span>
@@ -134,11 +144,11 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
           <table className="w-full text-left">
             <thead className="bg-slate-50 border-b border-slate-100">
               <tr>
-                <th className="px-8 py-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Phòng / Khách</th>
-                <th className="px-8 py-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Thỏa thuận</th>
-                <th className="px-8 py-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Số người</th>
-                <th className="px-8 py-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Thời hạn</th>
-                <th className="px-8 py-5 text-xs font-bold text-slate-400 uppercase tracking-wider text-right">Hành động</th>
+                <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Phòng / Khách</th>
+                <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Thỏa thuận</th>
+                <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Thời hạn</th>
+                <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Số người</th>
+                <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Hành động</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
@@ -158,7 +168,7 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
                         </div>
                         <div>
                           <p className="font-bold text-slate-800">{tenant?.name || 'Ẩn danh'}</p>
-                          <p className="text-xs text-slate-400">{tenant?.phone}</p>
+                          <p className="text-xs text-slate-400 font-medium">{tenant?.phone}</p>
                         </div>
                       </div>
                     </td>
@@ -166,22 +176,19 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
                       <p className="font-bold text-slate-700">{c.price.toLocaleString()}đ</p>
                       <p className="text-[10px] text-slate-400 uppercase font-black">Cọc: {c.deposit.toLocaleString()}đ</p>
                     </td>
-                    <td className="px-8 py-6 font-bold text-slate-600">
-                      {c.occupants} người
-                    </td>
                     <td className="px-8 py-6">
                       <div className="space-y-1">
-                        <div className="flex items-center text-slate-500 text-xs">
-                          <Calendar size={12} className="mr-2" />
-                          Bắt đầu: {c.startDate}
+                        <div className="flex items-center text-slate-600 text-xs font-bold">
+                          <Clock size={12} className="mr-2 text-slate-400" />
+                          Hạn: {c.durationMonths} tháng
                         </div>
-                        {c.endDate && (
-                          <div className="flex items-center text-red-400 text-xs font-bold">
-                            <Calendar size={12} className="mr-2" />
-                            Kết thúc: {c.endDate}
-                          </div>
-                        )}
+                        <div className="flex items-center text-slate-400 text-[10px] font-medium">
+                          {c.startDate} → {c.endDate}
+                        </div>
                       </div>
+                    </td>
+                    <td className="px-8 py-6 font-bold text-slate-600">
+                      {c.occupants} người
                     </td>
                     <td className="px-8 py-6 text-right">
                       <div className="flex items-center justify-end space-x-2">
@@ -189,9 +196,9 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
                           <button 
                             type="button"
                             onClick={(e) => handleTerminateClick(e, c.id)}
-                            className="bg-red-50 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-100 transition-all flex items-center space-x-2 relative z-50 pointer-events-auto"
+                            className="bg-red-50 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-600 hover:text-white transition-all flex items-center space-x-2"
                           >
-                            <LogOut size={14} className="pointer-events-none" />
+                            <LogOut size={14} />
                             <span>Trả phòng</span>
                           </button>
                         ) : (
@@ -222,20 +229,20 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
 
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-[32px] p-8 animate-in zoom-in-95 duration-200 shadow-2xl">
+          <div className="bg-white w-full max-w-lg rounded-[32px] p-8 animate-in zoom-in-95 duration-200 shadow-2xl overflow-y-auto max-h-[90vh] custom-scrollbar">
             <h3 className="text-2xl font-bold text-slate-900 mb-6">Ký hợp đồng mới</h3>
             <form onSubmit={createContract} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500">Phòng trống</label>
-                  <select name="roomId" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500">
+                  <select name="roomId" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold">
                     <option value="">-- Chọn phòng --</option>
                     {vacantRooms.map(r => <option key={r.id} value={r.id}>Phòng {r.code} ({r.price.toLocaleString()}đ)</option>)}
                   </select>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500">Khách thuê</label>
-                  <select name="tenantId" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500">
+                  <select name="tenantId" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold">
                     <option value="">-- Chọn khách --</option>
                     {allTenants.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                   </select>
@@ -243,27 +250,37 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500">Giá thỏa thuận</label>
-                  <input name="price" type="number" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="0" />
+                  <label className="text-xs font-bold text-slate-500">Giá thỏa thuận (VND)</label>
+                  <input name="price" type="number" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold" placeholder="0" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500">Tiền cọc</label>
-                  <input name="deposit" type="number" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" placeholder="0" />
+                  <label className="text-xs font-bold text-slate-500">Tiền cọc (VND)</label>
+                  <input name="deposit" type="number" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold" placeholder="0" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500">Số người ở</label>
-                  <input name="occupants" type="number" required defaultValue={1} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" />
+                  <label className="text-xs font-bold text-slate-500">Số tháng hợp đồng</label>
+                  <input name="durationMonths" type="number" required defaultValue={12} min={1} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500">Ngày bắt đầu</label>
-                  <input name="startDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500" />
+                  <label className="text-xs font-bold text-slate-500">Số người ở</label>
+                  <input name="occupants" type="number" required defaultValue={1} min={1} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold" />
                 </div>
               </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500">Ngày bắt đầu</label>
+                <input name="startDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-bold" />
+              </div>
+              
+              <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 mt-4">
+                <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Gợi ý</p>
+                <p className="text-xs text-blue-500 font-medium italic">Ngày kết thúc sẽ được hệ thống tự động tính toán dựa trên số tháng thuê.</p>
+              </div>
+
               <div className="flex space-x-3 pt-6">
                 <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 py-4 text-slate-500 font-bold hover:bg-slate-50 rounded-2xl transition-all">Hủy</button>
-                <button type="submit" className="flex-1 py-4 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 shadow-lg shadow-blue-500/20 transition-all">Lập hợp đồng</button>
+                <button type="submit" className="flex-1 py-4 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 shadow-xl shadow-blue-500/20 transition-all uppercase text-xs tracking-widest">Lập hợp đồng</button>
               </div>
             </form>
           </div>
