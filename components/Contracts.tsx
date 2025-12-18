@@ -4,6 +4,7 @@ import { BaseID, RoomStatus, Contract, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
 import { Plus, Search, Calendar, LogOut, Trash2, History, FileCheck } from 'lucide-react';
 import IconButton from './IconButton';
+import ConfirmDialog from './ConfirmDialog';
 
 interface ContractsProps {
   baseId: BaseID;
@@ -14,11 +15,60 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
   const { data, setContracts, setRooms } = storage;
   const [showAddModal, setShowAddModal] = useState(false);
   const [statusFilter, setStatusFilter] = useState<ContractStatus>(ContractStatus.ACTIVE);
+  const [confirmState, setConfirmState] = useState<{ 
+    isOpen: boolean; 
+    type: 'TERMINATE' | 'DELETE'; 
+    id: string; 
+    title: string;
+    message: string;
+  } | null>(null);
 
   const baseContracts = data.contracts.filter(c => c.baseId === baseId);
   const filteredContracts = baseContracts.filter(c => c.status === statusFilter);
   const vacantRooms = data.rooms.filter(r => r.baseId === baseId && r.status === RoomStatus.VACANT);
   const allTenants = data.tenants.filter(t => t.baseId === baseId);
+
+  const executeConfirmAction = () => {
+    if (!confirmState) return;
+    const { type, id } = confirmState;
+
+    if (type === 'TERMINATE') {
+      const contract = data.contracts.find(c => c.id === id);
+      if (contract) {
+        const roomId = contract.roomId;
+        const today = new Date().toISOString().slice(0, 10);
+        setContracts(prev => prev.map(c => c.id === id ? { ...c, status: ContractStatus.TERMINATED, endDate: today } : c));
+        setRooms(prev => prev.map(r => r.id === roomId ? { ...r, status: RoomStatus.VACANT } : r));
+      }
+    } else {
+      setContracts(prev => prev.filter(c => c.id !== id));
+    }
+    setConfirmState(null);
+  };
+
+  const handleTerminateClick = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setConfirmState({
+      isOpen: true,
+      type: 'TERMINATE',
+      id,
+      title: 'Kết thúc hợp đồng',
+      message: 'Khách sẽ dời đi và phòng sẽ được đưa về trạng thái TRỐNG. Bạn đồng ý?'
+    });
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setConfirmState({
+      isOpen: true,
+      type: 'DELETE',
+      id,
+      title: 'Xóa bản ghi hợp đồng',
+      message: 'Hành động này sẽ xóa vĩnh viễn hợp đồng khỏi lịch sử. Bạn chắc chắn?'
+    });
+  };
 
   const createContract = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -41,79 +91,6 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
     setContracts(prev => [...prev, newContract]);
     setRooms(prev => prev.map(r => r.id === roomId ? { ...r, status: RoomStatus.OCCUPIED } : r));
     setShowAddModal(false);
-  };
-
-  const terminateContractInternal = (id: string) => {
-    console.group(`[TERMINATE_CONTRACT_EXEC] ID: ${id}`);
-    
-    // Get latest data from state to find roomId
-    const contract = data.contracts.find(c => c.id === id);
-    if (!contract) {
-      console.error("Contract not found in state");
-      console.groupEnd();
-      return;
-    }
-
-    if (confirm('XÁC NHẬN KẾT THÚC HỢP ĐỒNG: Khách sẽ dời đi và phòng sẽ được đưa về trạng thái TRỐNG. Bạn đồng ý?')) {
-      console.log("User confirmed termination");
-      const roomId = contract.roomId;
-      const today = new Date().toISOString().slice(0, 10);
-
-      // 1. Update contract status using functional update
-      setContracts(prev => {
-        const next = prev.map(c => c.id === id ? { ...c, status: ContractStatus.TERMINATED, endDate: today } : c);
-        console.log("Contract status updated to TERMINATED");
-        return next;
-      });
-
-      // 2. Free up the room using functional update
-      setRooms(prev => {
-        const next = prev.map(r => r.id === roomId ? { ...r, status: RoomStatus.VACANT } : r);
-        console.log("Room status updated to VACANT");
-        return next;
-      });
-
-      alert('Đã kết thúc hợp đồng và giải phóng phòng thành công!');
-    } else {
-      console.log("User cancelled termination");
-    }
-    console.groupEnd();
-  };
-
-  const deleteContractRecordInternal = (id: string) => {
-    console.group(`[DELETE_CONTRACT_EXEC] ID: ${id}`);
-    if (confirm('Bạn muốn xóa vĩnh viễn bản ghi hợp đồng này khỏi lịch sử?')) {
-      setContracts(prev => {
-        const next = prev.filter(c => c.id !== id);
-        console.log("Contract record deleted", { before: prev.length, after: next.length });
-        return next;
-      });
-    }
-    console.groupEnd();
-  };
-
-  const handleTerminateWrapper = (e: React.MouseEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    console.log("[TERMINATE] click wrapper start", { id });
-    try {
-      terminateContractInternal(id);
-    } catch (err) {
-      console.error("[TERMINATE] wrapper error", err);
-    }
-    console.log("[TERMINATE] click wrapper end");
-  };
-
-  const handleDeleteWrapper = (e: React.MouseEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    console.log("[DELETE_CONTRACT] click wrapper start", { id });
-    try {
-      deleteContractRecordInternal(id);
-    } catch (err) {
-      console.error("[DELETE_CONTRACT] wrapper error", err);
-    }
-    console.log("[DELETE_CONTRACT] click wrapper end");
   };
 
   return (
@@ -211,7 +188,7 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
                         {c.status === ContractStatus.ACTIVE ? (
                           <button 
                             type="button"
-                            onClick={(e) => handleTerminateWrapper(e, c.id)}
+                            onClick={(e) => handleTerminateClick(e, c.id)}
                             className="bg-red-50 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-100 transition-all flex items-center space-x-2 relative z-50 pointer-events-auto"
                           >
                             <LogOut size={14} className="pointer-events-none" />
@@ -220,7 +197,7 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
                         ) : (
                           <IconButton 
                             icon={Trash2}
-                            onClick={(e) => handleDeleteWrapper(e, c.id)}
+                            onClick={(e) => handleDeleteClick(e, c.id)}
                             title="Xóa bản ghi"
                             danger
                           />
@@ -234,6 +211,14 @@ const Contracts: React.FC<ContractsProps> = ({ baseId, storage }) => {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog 
+        isOpen={!!confirmState?.isOpen}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        onConfirm={executeConfirmAction}
+        onCancel={() => setConfirmState(null)}
+      />
 
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">

@@ -2,7 +2,9 @@
 import React, { useState } from 'react';
 import { BaseID, MaintenanceTicket, MaintenanceStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
-import { Plus, Hammer, CheckCircle2, DollarSign, Trash2 } from 'lucide-react';
+import { Plus, CheckCircle2, DollarSign, Trash2 } from 'lucide-react';
+import IconButton from './IconButton';
+import ConfirmDialog from './ConfirmDialog';
 
 interface MaintenanceProps {
   baseId: BaseID;
@@ -12,6 +14,7 @@ interface MaintenanceProps {
 const Maintenance: React.FC<MaintenanceProps> = ({ baseId, storage }) => {
   const { data, setMaintenance } = storage;
   const [showAddModal, setShowAddModal] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; ticketId: string } | null>(null);
 
   const baseTickets = data.maintenance
     .filter(m => m.baseId === baseId)
@@ -28,18 +31,24 @@ const Maintenance: React.FC<MaintenanceProps> = ({ baseId, storage }) => {
       status: MaintenanceStatus.NEW,
       createdAt: new Date().toISOString()
     };
-    setMaintenance([...data.maintenance, newTicket]);
+    setMaintenance(prev => [...prev, newTicket]);
     setShowAddModal(false);
   };
 
   const updateStatus = (id: string, status: MaintenanceStatus) => {
-    setMaintenance(data.maintenance.map(m => m.id === id ? { ...m, status } : m));
+    setMaintenance(prev => prev.map(m => m.id === id ? { ...m, status } : m));
   };
 
-  const deleteTicket = (id: string) => {
-    if (confirm('Bạn muốn xóa phiếu bảo trì này?')) {
-      setMaintenance(data.maintenance.filter(m => m.id !== id));
-    }
+  const executeDeleteTicket = () => {
+    if (!confirmDelete) return;
+    setMaintenance(prev => prev.filter(m => m.id !== confirmDelete.ticketId));
+    setConfirmDelete(null);
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setConfirmDelete({ isOpen: true, ticketId: id });
   };
 
   return (
@@ -72,12 +81,13 @@ const Maintenance: React.FC<MaintenanceProps> = ({ baseId, storage }) => {
                 </span>
                 <div className="flex items-center space-x-2">
                   <span className="text-[10px] text-slate-400 font-bold">{new Date(ticket.createdAt).toLocaleDateString('vi-VN')}</span>
-                  <button 
-                    onClick={() => deleteTicket(ticket.id)}
-                    className="p-1 text-slate-200 hover:text-red-500 transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <IconButton 
+                    icon={Trash2}
+                    onClick={(e) => handleDeleteClick(e, ticket.id)}
+                    title="Xóa phiếu bảo trì"
+                    danger
+                    size={14}
+                  />
                 </div>
               </div>
               <p className="text-slate-800 font-medium text-lg leading-relaxed mb-4">{ticket.description}</p>
@@ -117,6 +127,14 @@ const Maintenance: React.FC<MaintenanceProps> = ({ baseId, storage }) => {
           </div>
         ))}
       </div>
+
+      <ConfirmDialog 
+        isOpen={!!confirmDelete?.isOpen}
+        title="Xóa phiếu bảo trì"
+        message="Hành động này không thể hoàn tác. Bạn chắc chắn?"
+        onConfirm={executeDeleteTicket}
+        onCancel={() => setConfirmDelete(null)}
+      />
 
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">

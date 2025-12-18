@@ -4,6 +4,7 @@ import { BaseID, Invoice, InvoiceStatus, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
 import { Receipt, Search, Zap, Check, CreditCard, Copy, Trash2 } from 'lucide-react';
 import IconButton from './IconButton';
+import ConfirmDialog from './ConfirmDialog';
 
 interface InvoicesProps {
   baseId: BaseID;
@@ -14,6 +15,7 @@ const Invoices: React.FC<InvoicesProps> = ({ baseId, storage }) => {
   const { data, setInvoices } = storage;
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [searchTerm, setSearchTerm] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; invoiceId: string } | null>(null);
 
   const baseInvoices = data.invoices.filter(i => i.baseId === baseId && i.month === selectedMonth);
   const filteredInvoices = baseInvoices.filter(i => {
@@ -22,6 +24,18 @@ const Invoices: React.FC<InvoicesProps> = ({ baseId, storage }) => {
     const tenant = data.tenants.find(t => t.id === contract?.tenantId);
     return room?.code.includes(searchTerm) || tenant?.name.toLowerCase().includes(searchTerm.toLowerCase());
   });
+
+  const executeDeleteInvoice = () => {
+    if (!confirmDelete) return;
+    setInvoices(prev => prev.filter(i => i.id !== confirmDelete.invoiceId));
+    setConfirmDelete(null);
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setConfirmDelete({ isOpen: true, invoiceId: id });
+  };
 
   const generateBatchInvoices = () => {
     const activeContracts = data.contracts.filter(c => c.baseId === baseId && c.status === ContractStatus.ACTIVE);
@@ -74,30 +88,6 @@ const Invoices: React.FC<InvoicesProps> = ({ baseId, storage }) => {
       }
       return i;
     }));
-  };
-
-  const deleteInvoiceInternal = (id: string) => {
-    console.group(`[DELETE_INVOICE_EXEC] ID: ${id}`);
-    if (confirm('Bạn chắc chắn muốn xóa hóa đơn này? Thao tác này không thể hoàn tác.')) {
-      setInvoices(prev => {
-        const next = prev.filter(i => i.id !== id);
-        console.log("Invoice deleted", { before: prev.length, after: next.length });
-        return next;
-      });
-    }
-    console.groupEnd();
-  };
-
-  const handleDeleteWrapper = (e: React.MouseEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    console.log("[DELETE_INVOICE] click wrapper start", { id });
-    try {
-      deleteInvoiceInternal(id);
-    } catch (err) {
-      console.error("[DELETE_INVOICE] wrapper error", err);
-    }
-    console.log("[DELETE_INVOICE] click wrapper end");
   };
 
   const copyZaloRemind = (invoiceId: string) => {
@@ -196,7 +186,7 @@ Trân trọng cảm ơn!`;
                   </div>
                   <IconButton 
                     icon={Trash2}
-                    onClick={(e) => handleDeleteWrapper(e, inv.id)}
+                    onClick={(e) => handleDeleteClick(e, inv.id)}
                     title="Xóa hóa đơn"
                     danger
                   />
@@ -244,6 +234,14 @@ Trân trọng cảm ơn!`;
           );
         })}
       </div>
+
+      <ConfirmDialog 
+        isOpen={!!confirmDelete?.isOpen}
+        title="Xóa hóa đơn"
+        message="Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa hóa đơn này?"
+        onConfirm={executeDeleteInvoice}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 };

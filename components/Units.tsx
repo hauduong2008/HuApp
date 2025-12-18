@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import { BaseID, Room, RoomStatus, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
-import { Plus, Search, Zap, History, Trash2 } from 'lucide-react';
+import { Plus, Search, Zap, Trash2 } from 'lucide-react';
 import IconButton from './IconButton';
+import ConfirmDialog from './ConfirmDialog';
 
 interface UnitsProps {
   baseId: BaseID;
@@ -11,11 +12,14 @@ interface UnitsProps {
 }
 
 const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
-  const { data, setRooms, setContracts } = storage;
+  const { data, setRooms, setContracts, refreshData } = storage;
   const [filter, setFilter] = useState<RoomStatus | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [showReadingModal, setShowReadingModal] = useState<string | null>(null);
+  
+  // Dialog state
+  const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; roomId: string; hasContract: boolean } | null>(null);
 
   const baseRooms = data.rooms.filter(r => r.baseId === baseId);
   const filteredRooms = baseRooms.filter(r => {
@@ -23,6 +27,38 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
     const matchesSearch = r.code.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesFilter && matchesSearch;
   });
+
+  const executeDeleteRoom = () => {
+    if (!confirmDelete) return;
+    const { roomId, hasContract } = confirmDelete;
+    
+    console.log("[DELETE_EXEC] Triggering storage removal", { roomId });
+    
+    if (hasContract) {
+      setContracts(prev => prev.map(c => 
+        c.roomId === roomId && c.status === ContractStatus.ACTIVE 
+          ? { ...c, status: ContractStatus.TERMINATED, endDate: new Date().toISOString().slice(0, 10) } 
+          : c
+      ));
+    }
+
+    setRooms(prev => prev.filter(r => r.id !== roomId));
+    setConfirmDelete(null);
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const room = data.rooms.find(r => r.id === id);
+    if (!room) return;
+
+    const activeContract = data.contracts.find(c => c.roomId === id && c.status === ContractStatus.ACTIVE);
+    setConfirmDelete({
+      isOpen: true,
+      roomId: id,
+      hasContract: !!activeContract
+    });
+  };
 
   const addRoom = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -38,47 +74,6 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
     };
     setRooms(prev => [...prev, newRoom]);
     setShowAddModal(false);
-  };
-
-  const deleteRoomInternal = (id: string) => {
-    console.group(`[DELETE_ROOM_EXEC] ID: ${id}`);
-    const activeContract = data.contracts.find(c => c.roomId === id && c.status === ContractStatus.ACTIVE);
-    
-    if (activeContract) {
-      if (confirm(`Phòng này ĐANG CÓ KHÁCH. Kết thúc hợp đồng và xóa phòng ngay?`)) {
-        setContracts(prev => prev.map(c => 
-          c.roomId === id && c.status === ContractStatus.ACTIVE 
-            ? { ...c, status: ContractStatus.TERMINATED, endDate: new Date().toISOString().slice(0, 10) } 
-            : c
-        ));
-        setRooms(prev => prev.filter(r => r.id !== id));
-        console.log("Cleanup and delete executed");
-      }
-      console.groupEnd();
-      return;
-    }
-
-    if (confirm('Bạn chắc chắn muốn xóa phòng này?')) {
-      console.log("[DELETE] before filter, current count:", data.rooms.length);
-      setRooms(prev => {
-        const next = prev.filter(r => r.id !== id);
-        console.log("[DELETE] afterFilter:", { nextLen: next.length });
-        return next;
-      });
-    }
-    console.groupEnd();
-  };
-
-  const handleDeleteWrapper = (e: React.MouseEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    console.log("[DELETE] click wrapper start", { id, entity: "units" });
-    try {
-      deleteRoomInternal(id);
-    } catch (err) {
-      console.error("[DELETE] wrapper error", err);
-    }
-    console.log("[DELETE] click wrapper end");
   };
 
   const addReading = (e: React.FormEvent<HTMLFormElement>) => {
@@ -169,7 +164,7 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
               </button>
               <IconButton 
                 icon={Trash2}
-                onClick={(e) => handleDeleteWrapper(e, room.id)}
+                onClick={(e) => handleDeleteClick(e, room.id)}
                 title="Xóa phòng"
                 danger
               />
@@ -177,6 +172,17 @@ const Units: React.FC<UnitsProps> = ({ baseId, storage }) => {
           </div>
         ))}
       </div>
+
+      {/* Modals & Dialogs */}
+      <ConfirmDialog 
+        isOpen={!!confirmDelete?.isOpen}
+        title="Xác nhận xóa phòng"
+        message={confirmDelete?.hasContract 
+          ? "Phòng này ĐANG CÓ HỢP ĐỒNG HIỆU LỰC. Hệ thống sẽ tự động kết thúc hợp đồng và giải phóng phòng trước khi xóa. Bạn chắc chắn?" 
+          : "Bạn có chắc chắn muốn xóa phòng này khỏi hệ thống? Dữ liệu không thể khôi phục."}
+        onConfirm={executeDeleteRoom}
+        onCancel={() => setConfirmDelete(null)}
+      />
 
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">

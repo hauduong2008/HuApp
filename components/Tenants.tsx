@@ -4,6 +4,7 @@ import { BaseID, Tenant, ContractStatus } from '../types';
 import { useStorage } from '../hooks/useStorage';
 import { Plus, Search, User, Phone, IdCard, CarFront, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
 import IconButton from './IconButton';
+import ConfirmDialog from './ConfirmDialog';
 
 interface TenantsProps {
   baseId: BaseID;
@@ -11,15 +12,35 @@ interface TenantsProps {
 }
 
 const Tenants: React.FC<TenantsProps> = ({ baseId, storage }) => {
-  const { data, setTenants } = storage;
+  const { data, setTenants, refreshData } = storage;
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; tenantId: string } | null>(null);
 
   const baseTenants = data.tenants.filter(t => t.baseId === baseId);
   const filteredTenants = baseTenants.filter(t => 
     t.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
     t.phone.includes(searchTerm)
   );
+
+  const executeDeleteTenant = () => {
+    if (!confirmDelete) return;
+    setTenants(prev => prev.filter(t => t.id !== confirmDelete.tenantId));
+    setConfirmDelete(null);
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const hasActiveContract = data.contracts.some(c => c.tenantId === id && c.status === ContractStatus.ACTIVE);
+    if (hasActiveContract) {
+      alert('Không thể xóa khách này vì họ đang có hợp đồng thuê nhà hoạt động!');
+      return;
+    }
+
+    setConfirmDelete({ isOpen: true, tenantId: id });
+  };
 
   const addTenant = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -36,40 +57,6 @@ const Tenants: React.FC<TenantsProps> = ({ baseId, storage }) => {
     };
     setTenants(prev => [...prev, newTenant]);
     setShowAddModal(false);
-  };
-
-  const deleteTenantInternal = (id: string) => {
-    console.group(`[DELETE_TENANT_EXEC] ID: ${id}`);
-    const hasActiveContract = data.contracts.some(c => c.tenantId === id && c.status === ContractStatus.ACTIVE);
-    
-    if (hasActiveContract) {
-      console.warn('Deletion blocked: Active contract found');
-      alert('Không thể xóa khách này vì họ đang có hợp đồng thuê nhà hoạt động!');
-      console.groupEnd();
-      return;
-    }
-
-    if (confirm('Bạn muốn xóa thông tin khách thuê này?')) {
-      console.log('User confirmed deletion');
-      setTenants((prevTenants) => {
-        const filtered = prevTenants.filter(t => t.id !== id);
-        console.log('Filtering tenants:', { from: prevTenants.length, to: filtered.length });
-        return filtered;
-      });
-    }
-    console.groupEnd();
-  };
-
-  const handleDeleteWrapper = (e: React.MouseEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    console.log("[DELETE] click wrapper start", { id, entity: "tenants" });
-    try {
-      deleteTenantInternal(id);
-    } catch (err) {
-      console.error("[DELETE] wrapper error", err);
-    }
-    console.log("[DELETE] click wrapper end");
   };
 
   const toggleReported = (id: string) => {
@@ -119,7 +106,7 @@ const Tenants: React.FC<TenantsProps> = ({ baseId, storage }) => {
                   </button>
                   <IconButton 
                     icon={Trash2}
-                    onClick={(e) => handleDeleteWrapper(e, tenant.id)}
+                    onClick={(e) => handleDeleteClick(e, tenant.id)}
                     title="Xoá khách"
                     danger
                   />
@@ -154,6 +141,14 @@ const Tenants: React.FC<TenantsProps> = ({ baseId, storage }) => {
           </div>
         ))}
       </div>
+
+      <ConfirmDialog 
+        isOpen={!!confirmDelete?.isOpen}
+        title="Xóa khách thuê"
+        message="Dữ liệu về khách thuê này sẽ bị xóa vĩnh viễn. Bạn chắc chắn?"
+        onConfirm={executeDeleteTenant}
+        onCancel={() => setConfirmDelete(null)}
+      />
 
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
